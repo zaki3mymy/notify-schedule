@@ -86,7 +86,7 @@ notify-schedule        1回の実行（schedule.date・schedule.calendars・sche
 
 ### アラート（prod だけ）
 
-Grafana のフォルダ `notify-schedule` に、次のアラートルールを置いている（定義は [tf/envs/prod/alerting.tf](../tf/envs/prod/alerting.tf)）。ラベル `notify="mobile"` で、Grafana IRM 経由でモバイルアプリに通知される。
+Grafana のフォルダ `notify-schedule` に、次のアラートルールを置いている（定義は [tf/envs/prod/main.tf](../tf/envs/prod/main.tf)）。ラベル `notify="mobile"` で、Grafana IRM 経由でモバイルアプリに通知される。
 
 | ルール | 条件 | 気づけること |
 |---|---|---|

@@ -127,7 +127,7 @@ func run(ctx context.Context, args []string, e env) int {
 		return exitFailure
 	}
 
-	// このログの文言と dry_run は、Grafana のアラートルールの条件に使っている（tf/envs/prod/alerting.tf）。変えたら、そちらも直す
+	// このログの文言と dry_run は、Grafana のアラートルールの条件に使っている（tf/envs/prod/main.tf）。変えたら、そちらも直す
 	logger.InfoContext(ctx, "予定を取得して通知します", "date", date.String(), "calendars", len(calendars), "dry_run", opts.dryRun)
 	result, err := usecase.NewNotifySchedule(source, notifier).Run(ctx, calendars, date)
 	span.SetAttributes(
