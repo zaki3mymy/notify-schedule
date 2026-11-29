@@ -84,6 +84,19 @@ notify-schedule        1回の実行（schedule.date・schedule.calendars・sche
 
 トレースとログの送り方は [architecture.md](./architecture.md#トレースとログの送り方) を参照。
 
+### アラート（prod だけ）
+
+Grafana のフォルダ `notify-schedule` に、次のアラートルールを置いている（定義は [tf/envs/prod/alerting.tf](../tf/envs/prod/alerting.tf)）。ラベル `notify="mobile"` で、Grafana IRM 経由でモバイルアプリに通知される。
+
+| ルール | 条件 | 気づけること |
+|---|---|---|
+| notify-schedule が実行されていない（prod） | 実行の始めのログ「予定を取得して通知します」（dry run を除く）が、直近 24時間15分 に1件もない状態が5分続く | Job が起動しなかった（Cloud Scheduler の `jobs:run` の失敗、権限、Job の起動の失敗、ログを送る前のクラッシュなど）。毎日 21:00 の実行がなければ、21:20 ごろに通知が来る |
+
+- 通知が来たら、Cloud Logging で Cloud Scheduler の `notify-schedule` のログ（`AttemptFinished`）と、Cloud Run Job `notify-schedule` の実行履歴を見る。必要なら[手動実行](#手動実行)する。
+- 実行が始まったあとの失敗（nandemo-oshirase の 429 など）では鳴らない。
+- ルールの条件は、`cmd/notify-schedule/run.go` のログの文言と `dry_run` に依存している。文言を変えたら、ルールも直す。
+- フォルダと、そのフォルダのアラートルールだけを書けるサービスアカウントは、account-baseline の `grafana/` で作っている。トークンは GitHub の prod の Environment の Secrets（`GRAFANA_URL`・`GRAFANA_ALERTING_TOKEN`）にあり、CD の terraform が使う。
+
 ## うまくいかないとき
 
 ### シークレットのバージョンが DESTROYED で、apply や実行が失敗する

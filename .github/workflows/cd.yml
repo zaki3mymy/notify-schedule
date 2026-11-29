@@ -111,6 +111,9 @@ jobs:
       - name: Terraform apply
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          # tf/envs/prod の Grafana provider が読む（prod の Environment にだけある。dev では空で、使わない）
+          GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
+          GRAFANA_AUTH: ${{ secrets.GRAFANA_ALERTING_TOKEN }}
         # Cloud Run Job は、上で push した（またはもうあった）コミットの SHA のタグのイメージで動かす
         run: make tf-apply ENV="$TF_ENV" GCP_PROJECT_ID="$GCP_PROJECT_ID" IMAGE_TAG="$GITHUB_SHA" TF_APPLY_ARGS="-auto-approve -no-color"
 

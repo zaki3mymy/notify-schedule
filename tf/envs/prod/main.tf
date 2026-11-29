@@ -6,6 +6,11 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.0"
     }
+    # アラートルール（alerting.tf）を管理する。prod だけで使う
+    grafana = {
+      source  = "grafana/grafana"
+      version = "~> 4.54"
+    }
   }
 
   # bucket は init のときに -backend-config で渡す（make tf-init）
