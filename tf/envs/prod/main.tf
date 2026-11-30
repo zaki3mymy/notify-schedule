@@ -54,6 +54,11 @@ locals {
   run_started_log = "予定を取得して通知します"
 }
 
+# アラートルールを置くフォルダ（このリポジトリでは作らず、参照だけする）
+data "grafana_folder" "app" {
+  title = "notify-schedule"
+}
+
 # Grafana の API で先に作ったルールを取り込む（ID は <フォルダの UID>:<ルールグループの名前>）
 import {
   to = grafana_rule_group.app
@@ -62,13 +67,12 @@ import {
 
 resource "grafana_rule_group" "app" {
   name             = "notify-schedule"
-  folder_uid       = "notify-schedule"
+  folder_uid       = data.grafana_folder.app.uid
   interval_seconds = 60
 
   # 毎日 21:00 の実行（dry run を除く）の開始のログが、直近 24時間15分 に1件もなければ通知する。
   # 実行が始まらなかった日（Cloud Scheduler の jobs:run の失敗など）は、21:20 ごろに通知が来る
   rule {
-    uid            = "cg5gsy2hthjwge"
     name           = "notify-schedule が実行されていない（prod）"
     condition      = "B"
     for            = "5m"

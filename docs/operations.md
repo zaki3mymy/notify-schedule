@@ -95,7 +95,6 @@ Grafana のフォルダ `notify-schedule` に、次のアラートルールを�
 - 通知が来たら、Cloud Logging で Cloud Scheduler の `notify-schedule` のログ（`AttemptFinished`）と、Cloud Run Job `notify-schedule` の実行履歴を見る。必要なら[手動実行](#手動実行)する。
 - 実行が始まったあとの失敗（nandemo-oshirase の 429 など）では鳴らない。
 - ルールの条件は、`cmd/notify-schedule/run.go` のログの文言と `dry_run` に依存している。文言を変えたら、ルールも直す。
-- このリポジトリで管理するのはアラートルールだけ（フォルダ・通知先・通知ポリシーは管理しない）。Grafana の URL とトークンは GitHub の prod の Environment の Secrets（`GRAFANA_URL`・`GRAFANA_ALERTING_TOKEN`）にあり、CD の terraform が使う。
 
 ## うまくいかないとき
 
