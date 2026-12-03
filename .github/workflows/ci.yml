@@ -40,7 +40,7 @@ jobs:
 
       # flakes は既定で有効。github: の入力の取得には github.token を使う
       - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@9f63be77f412a248c9d9a65a4c82cf066cdf8f0c # v35
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
 
       # nix のストア（go・golangci-lint などのツール）をキャッシュする。
       # ツールが変わるのは flake.nix・flake.lock が変わったときだけなので、それをキーにする。
