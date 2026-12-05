@@ -77,9 +77,9 @@ tf-init: ## Terraform を初期化する（ENV・TF_STATE_BUCKET が要る）
 	terraform -chdir=tf/envs/$(ENV) init -input=false -backend-config="bucket=$(TF_STATE_BUCKET)"
 
 .PHONY: tf-plan
-tf-plan: ## Terraform の plan（ENV・GCP_PROJECT_ID が要る。先に tf-init）
+tf-plan: ## Terraform の plan（ENV・GCP_PROJECT_ID が要る。先に tf-init。TF_PLAN_ARGS でオプションを足せる）
 	$(call require,ENV GCP_PROJECT_ID)
-	terraform -chdir=tf/envs/$(ENV) plan -input=false -no-color $(TF_VARS)
+	terraform -chdir=tf/envs/$(ENV) plan -input=false -no-color $(TF_PLAN_ARGS) $(TF_VARS)
 
 .PHONY: tf-apply
 tf-apply: ## Terraform の apply（ENV・GCP_PROJECT_ID が要る。先に tf-init。TF_APPLY_ARGS でオプションを足せる）

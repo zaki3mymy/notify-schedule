@@ -45,7 +45,7 @@ make build
 | `make tf-lint` | Terraform の整形の崩れと、TFLint の指摘を確認する |
 | `make tf-validate` | Terraform を検証する（backend には接続しない） |
 | `make tf-init ENV=dev TF_STATE_BUCKET=...` | Terraform を初期化する（Google Cloud へのログインが要る） |
-| `make tf-plan ENV=dev GCP_PROJECT_ID=...` | Terraform の plan（先に `tf-init`。Cloud Run Job のイメージは `IMAGE_TAG` のタグ。既定は HEAD のコミットの SHA） |
+| `make tf-plan ENV=dev GCP_PROJECT_ID=...` | Terraform の plan（先に `tf-init`。Cloud Run Job のイメージは `IMAGE_TAG` のタグ。既定は HEAD のコミットの SHA。`TF_PLAN_ARGS` でオプションを足せる） |
 | `make tf-apply ENV=dev GCP_PROJECT_ID=...` | Terraform の apply（先に `tf-init`。`TF_APPLY_ARGS` でオプションを足せる） |
 | `make smoke-test GCP_PROJECT_ID=...` | デプロイした Cloud Run Job を `--dry-run --fail-on-partial` で実行し、成功するかを確かめる |
 | `make secret-update ENV=dev GCP_PROJECT_ID=... FILE=config.yaml` | 設定ファイルを Secret Manager に入れる（[configuration.md](./configuration.md)） |
@@ -68,6 +68,8 @@ PR（`develop`・`main` 向き）で [.github/workflows/ci.yml](../.github/workf
   - キャッシュを保存するのは、`develop`・`main` への push のときだけ。PR では読むだけにする。
     - GitHub Actions のキャッシュは、作ったブランチと、そのブランチに向いた PR でしか使えない。PR で作ったキャッシュはその PR でしか使えず、リポジトリのキャッシュの容量（10GB。超えると古いものから消える）を埋めるだけになるため。
     - develop のキャッシュは develop 向きの PR で、main のキャッシュは main 向きの PR（リリースの PR）で使われる。
+- PR では、関係するファイル（Go・tf・flake・Containerfile・ワークフローなど）が変わっていなければ、lint などのジョブをスキップする（最初の `Detect changes` で判定する）。どの PR でも、結果をまとめる `CI result` を報告する（develop の必須チェック）。
+- PR では、向き先の環境で Terraform の plan を実行し、結果を PR にコメントする。Cloud Run Job のイメージのタグは、今デプロイされているもの（state にあるもの）にする。PR の head のコミットのタグにすると、何を変えた PR でも毎回 Job の差分が出るため。マージ後の CD では、そのコミットのイメージに必ず更新される。
 - PR のタイトルは Conventional Commits の形（`feat: ...`、`fix(cli): ...` など）にする。[.github/workflows/label-pr-by-title.yml](../.github/workflows/label-pr-by-title.yml) がタイトルからラベルを付ける（形が違うときは失敗する）。
 
 ## CD
@@ -111,6 +113,27 @@ PR（`develop`・`main` 向き）で [.github/workflows/ci.yml](../.github/workf
 | `docker` | Containerfile のベースイメージ（ダイジェストも更新する） |
 | `gomod` | Go のモジュール（マイナー・パッチは1つの PR にまとめる） |
 | `nix` | flake.lock の入力（nixpkgs を進めると、開発のツールがまとめて新しくなる） |
+
+### 自動マージ
+
+条件を満たす Dependabot の PR は、CI が通ると自動でマージされる（[zaki3mymy/nandemo-oshirase#171](https://github.com/zaki3mymy/nandemo-oshirase/issues/171) と同じ仕組み）。
+CI の最後の `auto-merge` ジョブが判定し（[zaki3mymy/actions](https://github.com/zaki3mymy/actions) の `auto-merge.yml`）、GitHub の auto-merge を予約する。
+マージは、develop の ruleset の必須チェック（`CI result` と `label-pr-by-title / label-pr-by-title`）がそろった時点で GitHub が行う。
+
+自動でマージされるのは、次をすべて満たす PR。
+
+- Dependabot が作った、develop 向けの PR
+- `CI result` が成功している
+- メジャーアップデートを含まない（グループの PR は、どれか 1 つでもメジャーなら対象外）
+- terraform に影響がない（dev の plan に差分がない。CI の対象のファイルが変わっておらず plan がスキップされた場合も含む）
+
+条件を満たさない PR は、これまでどおり手でマージする。
+一度予約したあとに条件を満たさなくなった場合（リベースで plan に差分が出たなど）は、次の CI で予約を解除する。
+自動マージを止めたい PR は、PR の画面で「Disable auto-merge」を押す（ただし、Dependabot が PR を更新すると、条件を満たせば再び予約される）。
+
+auto-merge の予約は、ruleset の対象外にしていない GitHub App（merge の App）のトークンで行う。
+`GITHUB_TOKEN` でマージすると push のイベントが発火せず、develop の CD が動かないため。
+App の Client ID と秘密鍵は、Dependabot secrets（`AUTO_MERGE_APP_CLIENT_ID`、`AUTO_MERGE_APP_PRIVATE_KEY`）に登録している（zaki3mymy/account-baseline で管理）。
 
 ## Terraform
 

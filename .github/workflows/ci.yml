@@ -4,20 +4,10 @@ name: CI
 # make だけを実行するとランナーにあるツールが使われ、ローカルとバージョンがずれるため、
 # nix develop -c で flake.lock に固定したツールを使う
 on:
+  # paths で絞らず、PR ごとに必ず起動する。CI result を必須チェックにするため、どの PR でも結果が報告されるようにする。
+  # 関係するファイルが変わっていない PR では、changes ジョブの判定でほかのジョブをスキップする
   pull_request:
     branches: [main, develop]
-    paths:
-      - "**.go"
-      - "go.mod"
-      - "go.sum"
-      - "flake.nix"
-      - "flake.lock"
-      - "Makefile"
-      - ".golangci.yml"
-      - "tf/**"
-      - "Containerfile"
-      - ".dockerignore"
-      - ".github/workflows/**"
   # develop・main への push では、CD（cd.yml）から呼ばれる
   workflow_call:
 
@@ -31,9 +21,49 @@ env:
   SAVE_CACHE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
+  # PR で、CI の対象のファイルが変わったかを判定する。変わっていなければ、ほかのジョブはスキップする。
+  # CD から呼ばれたとき（push）は、常にすべてのジョブを動かす
+  changes:
+    runs-on: ubuntu-latest
+    name: Detect changes
+    permissions:
+      contents: read
+      pull-requests: read # PR の変更ファイルの一覧を取るため
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+
+    steps:
+      - name: Check changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 名前を変えたファイルは、変更前の名前も判定に入れる（tf から外へ移した場合など）
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files.txt"
+          code=false
+          while IFS= read -r f; do
+            # case の * は / にも一致するので、*.go はどの階層の .go にも一致する
+            case "$f" in
+              *.go | go.mod | go.sum | flake.nix | flake.lock | Makefile | .golangci.yml | \
+              tf/* | Containerfile | .dockerignore | .github/workflows/*)
+                echo "matched: $f"
+                code=true
+                ;;
+            esac
+          done < "$RUNNER_TEMP/files.txt"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   check:
     runs-on: ubuntu-latest
     name: Lint, test and build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -138,6 +168,8 @@ jobs:
   image:
     runs-on: ubuntu-latest
     name: Build container image
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -147,7 +179,8 @@ jobs:
 
   # PR の向き先の環境（develop 向きは dev、main 向きは prod）で plan し、結果を PR にコメントする
   terraform-plan:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+    needs: changes
     runs-on: ubuntu-latest
     name: Terraform plan
     environment: ${{ github.base_ref == 'main' && 'prod' || 'develop' }}
@@ -157,6 +190,9 @@ jobs:
       pull-requests: write
     env:
       TF_ENV: ${{ github.base_ref == 'main' && 'prod' || 'dev' }}
+    outputs:
+      # plan に差分があるか（true / false）。自動マージの判定に使う
+      has_changes: ${{ steps.plan.outputs.has_changes }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -179,6 +215,33 @@ jobs:
           TF_STATE_BUCKET: ${{ secrets.GCP_TFSTATE_BUCKET }}
         run: make tf-init ENV="$TF_ENV" TF_STATE_BUCKET="$TF_STATE_BUCKET"
 
+      # Cloud Run Job のイメージのタグは、今デプロイされているもの（state にあるもの）にする。
+      # PR の head のコミットのタグにすると、コミットごとに変わるので、何を変えた PR でも毎回 Job の差分が出る。
+      # デプロイ済みと同じにすると、本当の差分だけが出る（マージ後の CD では、そのコミットのイメージに必ず更新される）。
+      # state にまだ Job がないとき（初めてのデプロイ）は、PR の head のコミットのタグにする
+      - name: Decide image tag
+        id: image
+        # pipefail を有効にして、terraform show の失敗を見逃さない（見逃すと、黙って head のコミットのタグになる）
+        shell: bash
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # state にはシークレットの値も入るので、イメージの名前だけを取り出し、ほかは出力しない
+          image=$(terraform -chdir="tf/envs/$TF_ENV" show -json \
+            | jq -r '[.. | objects | select(.mode? == "managed" and .type? == "google_cloud_run_v2_job")
+                      | .values.template[0].template[0].containers[0].image][0] // empty')
+          if [ -n "$image" ]; then
+            tag=${image##*:}
+            echo "Deployed image tag: $tag"
+          else
+            tag=$HEAD_SHA
+            echo "No deployed job in the state. Use the head commit: $tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # 差分の有無は、plan をファイルに書き、resource_changes と output_changes から判定する。
+      # make を通すと、terraform の終了コードが make の終了コード（失敗はいつも 2）に変わり、
+      # -detailed-exitcode の「差分あり（2）」と「エラー（1）」を見分けられないため
       - name: Terraform plan
         id: plan
         # pipefail を有効にして、plan の失敗を tee で握りつぶさない
@@ -188,9 +251,14 @@ jobs:
           # tf/envs/prod の Grafana provider が読む（prod の Environment にだけある。dev では空で、使わない）
           GRAFANA_URL: ${{ secrets.GRAFANA_URL }}
           GRAFANA_AUTH: ${{ secrets.GRAFANA_ALERTING_TOKEN }}
-          # イメージは PR の head のコミットのタグにする（plan ではイメージがあるかは確かめない）
-          IMAGE_TAG: ${{ github.event.pull_request.head.sha }}
-        run: make tf-plan ENV="$TF_ENV" GCP_PROJECT_ID="$GCP_PROJECT_ID" IMAGE_TAG="$IMAGE_TAG" 2>&1 | tee "$RUNNER_TEMP/plan.txt"
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+        run: |
+          make tf-plan ENV="$TF_ENV" GCP_PROJECT_ID="$GCP_PROJECT_ID" IMAGE_TAG="$IMAGE_TAG" \
+            TF_PLAN_ARGS="-out=$RUNNER_TEMP/tfplan" 2>&1 | tee "$RUNNER_TEMP/plan.txt"
+          has_changes=$(terraform -chdir="tf/envs/$TF_ENV" show -json "$RUNNER_TEMP/tfplan" \
+            | jq '([.resource_changes[]? | select(.change.actions != ["no-op"])] | length > 0)
+                  or ([.output_changes // {} | .[] | select(.actions != ["no-op"])] | length > 0)')
+          echo "has_changes=$has_changes" | tee -a "$GITHUB_OUTPUT"
 
       - name: Comment plan result
         # plan が失敗したときも、エラーの内容を PR に残す
@@ -199,6 +267,7 @@ jobs:
         env:
           PLAN_FILE: ${{ runner.temp }}/plan.txt
           PLAN_OUTCOME: ${{ steps.plan.outcome }}
+          HAS_CHANGES: ${{ steps.plan.outputs.has_changes }}
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
         with:
           script: |
@@ -224,7 +293,7 @@ jobs:
             if (process.env.PLAN_OUTCOME !== 'success') {
               body += ':x: **plan に失敗しました。**\n\n'
             }
-            if (process.env.PLAN_OUTCOME === 'success' && plan.includes('No changes.')) {
+            if (process.env.PLAN_OUTCOME === 'success' && process.env.HAS_CHANGES === 'false') {
               body += 'No changes.'
             } else {
               body += ['<details>', '<summary>Show plan</summary>', '', '```', plan, '```', '', '</details>'].join('\n')
@@ -236,3 +305,42 @@ jobs:
               repo: context.repo.repo,
               body: body,
             })
+
+  # CI の結果をまとめる。ruleset では、このジョブを必須チェックにする。
+  # 必ず動いて結果を報告するので、関係するファイルが変わっていない PR でも、必須チェックが待機中のまま残らない。
+  # どれかのジョブが失敗・キャンセルなら失敗にし、スキップは成功として扱う
+  ci-result:
+    runs-on: ubuntu-latest
+    name: CI result
+    if: always()
+    needs: [changes, check, image, terraform-plan]
+    permissions: {}
+
+    steps:
+      - name: Check job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$NEEDS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' > /dev/null; then
+            echo "::error::Some jobs failed or were cancelled"
+            exit 1
+          fi
+
+  # Dependabot の PR が自動でマージしてよいものなら、GitHub の auto-merge を予約する（判定は zaki3mymy/actions の auto-merge.yml）。
+  # CI result が失敗したときや plan がスキップされたときも、予約の解除や判定のために動かす
+  auto-merge:
+    name: Auto-merge
+    if: always() && github.event_name == 'pull_request'
+    needs: [ci-result, terraform-plan]
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: zaki3mymy/actions/.github/workflows/auto-merge.yml@main
+    with:
+      checks-result: ${{ needs.ci-result.result }}
+      terraform-plan-result: ${{ needs.terraform-plan.result }}
+      terraform-has-changes: ${{ needs.terraform-plan.outputs.has_changes }}
+    secrets:
+      AUTO_MERGE_APP_CLIENT_ID: ${{ secrets.AUTO_MERGE_APP_CLIENT_ID }}
+      AUTO_MERGE_APP_PRIVATE_KEY: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
