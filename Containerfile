@@ -1,5 +1,5 @@
 # Docker Hub の匿名の取得の回数制限を避けるため、Google のミラー（mirror.gcr.io）から取得する
-FROM mirror.gcr.io/library/golang:1.27-alpine@sha256:cf2fc05a29c7c40e7e14c6528ed5ca016d2b82daa1104c8004d9679589c7ed4d AS build
+FROM mirror.gcr.io/library/golang:1.27-alpine@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
 
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 WORKDIR /src
