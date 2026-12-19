@@ -9,7 +9,7 @@ terraform {
     # アラートルールを管理する。prod だけで使う
     grafana = {
       source  = "grafana/grafana"
-      version = "~> 4.54"
+      version = "~> 5.2"
     }
   }
 
