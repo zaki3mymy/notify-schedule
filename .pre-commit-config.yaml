@@ -10,6 +10,16 @@ repos:
         args: [--fix=lf]
     -   id: check-yaml
 
+# コミットする変更（ステージした変更）に、秘密情報がないかを検査する。gitleaks は flake.nix で入れる。
+# ステージした変更だけを見るので、CI では使わず、ci.yml の gitleaks のジョブで検査する
+-   repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+    -   id: gitleaks-system
+        # gitleaks の定義では gitleaks-system にだけ pass_filenames: false がなく、
+        # ファイル名が引数に付いて gitleaks git が失敗するので、ここで付ける
+        pass_filenames: false
+
 # Go のフックは make のターゲットを呼ぶ（ローカルと CI で同じコマンドを使うため）
 -   repo: local
     hooks:

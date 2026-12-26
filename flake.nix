@@ -30,6 +30,8 @@
             actionlint
             # Terraform のファイル構成の検査（pre-commit で使う）
             conftest
+            # 秘密情報の検査（pre-commit と CI で使う）
+            gitleaks
             # terraform は unfree でビルド済みのものがなく、ソースからのビルドに時間がかかるので入れない（別に入れる）
             tflint
           ];

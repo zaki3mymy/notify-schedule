@@ -133,11 +133,12 @@ jobs:
 
       # lint と Terraform の検査は、手元と同じ pre-commit のフック（make のターゲットを呼ぶ）で行う。
       # PR では、手元でコミットするときと同じく、変わったファイルだけを検査する（changes ジョブの all_files を参照）。
-      # テスト（make-test のフック）は、カバレッジのレポートを出すために下の Test のステップで実行するので、ここでは飛ばす
+      # テスト（make-test のフック）は、カバレッジのレポートを出すために下の Test のステップで実行するので、ここでは飛ばす。
+      # gitleaks のフックはステージした変更だけを見て、CI では何も検査しないので飛ばす（gitleaks のジョブで検査する）
       - name: Run pre-commit
         env:
           TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/tf-plugin-cache
-          SKIP: make-test
+          SKIP: make-test,gitleaks-system
           ALL_FILES: ${{ needs.changes.outputs.all_files }}
         run: |
           mkdir -p "$TF_PLUGIN_CACHE_DIR"
@@ -341,6 +342,34 @@ jobs:
               body: body,
             })
 
+  # 秘密情報の検査。秘密情報はどのファイルにも入りうるので、changes の判定によらず、すべての PR で動かす。
+  # pre-commit の gitleaks のフックはステージした変更だけを見て、CI では何も検査しないので、このジョブで検査する
+  gitleaks:
+    runs-on: ubuntu-latest
+    name: Secret scan (gitleaks)
+
+    steps:
+      # マージ先のブランチにないコミットをたどるので、履歴をすべて取る
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+
+      # 手元と同じバージョンの gitleaks を使うため、flake.nix の devShell の中で実行する。
+      # キャッシュの保存は check のジョブが行うので、ここでは読むだけにする
+      - name: Restore Nix store cache
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          save: false
+
+      # PR では PR のコミット（マージ先のブランチにないコミット）を、CD から呼ばれたとき（push）は取り込んだコミットを検査する
+      - name: Run gitleaks
+        run: nix develop -c gitleaks git --redact --no-banner --verbose --log-opts="HEAD^1..HEAD"
+
   # CI の結果をまとめる。ruleset では、このジョブを必須チェックにする。
   # 必ず動いて結果を報告するので、関係するファイルが変わっていない PR でも、必須チェックが待機中のまま残らない。
   # どれかのジョブが失敗・キャンセルなら失敗にし、スキップは成功として扱う
@@ -348,7 +377,7 @@ jobs:
     runs-on: ubuntu-latest
     name: CI result
     if: always()
-    needs: [changes, check, image, terraform-plan]
+    needs: [changes, check, gitleaks, image, terraform-plan]
     permissions: {}
 
     steps:
