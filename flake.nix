@@ -28,6 +28,8 @@
             pre-commit
             # GitHub Actions のワークフローの lint（pre-commit で使う）
             actionlint
+            # Terraform のファイル構成の検査（pre-commit で使う）
+            conftest
             # terraform は unfree でビルド済みのものがなく、ソースからのビルドに時間がかかるので入れない（別に入れる）
             tflint
           ];

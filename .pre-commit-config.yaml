@@ -61,4 +61,11 @@ repos:
         language: system
         files: ^\.github/workflows/.+\.ya?ml$
 
+# actions にはタグがないので、main のコミットの SHA で固定する
+# （pre-commit autoupdate --bleeding-edge --freeze --repo https://github.com/zaki3mymy/actions で上げる）
+-   repo: https://github.com/zaki3mymy/actions
+    rev: 785e673a4f1966b365aea3bf587dbfd952e91453
+    hooks:
+    -   id: terraform-file-layout
+
 default_install_hook_types: [pre-commit]

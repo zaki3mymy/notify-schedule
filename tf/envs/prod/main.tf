@@ -1,40 +1,3 @@
-terraform {
-  required_version = ">= 1.17.0"
-
-  required_providers {
-    google = {
-      source  = "hashicorp/google"
-      version = "~> 8.0"
-    }
-    # アラートルールを管理する。prod だけで使う
-    grafana = {
-      source  = "grafana/grafana"
-      version = "~> 5.2"
-    }
-  }
-
-  # bucket は init のときに -backend-config で渡す（make tf-init）
-  backend "gcs" {
-    prefix = "notify-schedule"
-  }
-}
-
-provider "google" {
-  project = var.project_id
-  region  = "asia-northeast1"
-
-  default_labels = {
-    app = "notify-schedule"
-  }
-}
-
-# フォルダ notify-schedule のアラートルールだけを管理する（フォルダ・通知先・通知ポリシーはここでは管理しない）。
-# 通知先は指定せず、ラベル notify="mobile" を付けて、通知ポリシーで振り分けてもらう。
-#
-# url と auth は、環境変数 GRAFANA_URL・GRAFANA_AUTH から読む
-# （CI では GitHub の prod の Environment の Secrets GRAFANA_URL・GRAFANA_ALERTING_TOKEN から渡す）
-provider "grafana" {}
-
 module "app" {
   source = "../../modules"
 
@@ -57,12 +20,6 @@ locals {
 # アラートルールを置くフォルダ（このリポジトリでは作らず、参照だけする）
 data "grafana_folder" "app" {
   title = "notify-schedule"
-}
-
-# Grafana の API で先に作ったルールを取り込む（ID は <フォルダの UID>:<ルールグループの名前>）
-import {
-  to = grafana_rule_group.app
-  id = "notify-schedule:notify-schedule"
 }
 
 resource "grafana_rule_group" "app" {
