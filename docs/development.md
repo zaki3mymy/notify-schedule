@@ -117,7 +117,7 @@ PR（`develop`・`main` 向き）で [.github/workflows/ci.yml](../.github/workf
 ### 自動マージ
 
 条件を満たす Dependabot の PR は、CI が通ると自動でマージされる（[zaki3mymy/nandemo-oshirase#171](https://github.com/zaki3mymy/nandemo-oshirase/issues/171) と同じ仕組み）。
-CI の最後の `auto-merge` ジョブが判定し（[zaki3mymy/actions](https://github.com/zaki3mymy/actions) の `auto-merge.yml`）、GitHub の auto-merge を予約する。
+CI の最後の `auto-merge` ジョブが判定し（[zaki3mymy/actions](https://github.com/zaki3mymy/actions) の `dependabot-auto-merge.yml`）、GitHub の auto-merge を予約する。
 マージは、develop の ruleset の必須チェック（`CI result` と `label-pr-by-title / label-pr-by-title`）がそろった時点で GitHub が行う。
 
 自動でマージされるのは、次をすべて満たす PR。

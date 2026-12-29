@@ -391,7 +391,7 @@ jobs:
             exit 1
           fi
 
-  # Dependabot の PR が自動でマージしてよいものなら、GitHub の auto-merge を予約する（判定は zaki3mymy/actions の auto-merge.yml）。
+  # Dependabot の PR が自動でマージしてよいものなら、GitHub の auto-merge を予約する（判定は zaki3mymy/actions の dependabot-auto-merge.yml）。
   # CI result が失敗したときや plan がスキップされたときも、予約の解除や判定のために動かす
   auto-merge:
     name: Auto-merge
@@ -400,7 +400,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: zaki3mymy/actions/.github/workflows/auto-merge.yml@main
+    uses: zaki3mymy/actions/.github/workflows/dependabot-auto-merge.yml@main
     with:
       checks-result: ${{ needs.ci-result.result }}
       terraform-plan-result: ${{ needs.terraform-plan.result }}
