@@ -36,6 +36,7 @@ type recorded struct {
 	path        string
 	apiKey      string
 	contentType string
+	userAgent   string
 	traceparent string
 	body        map[string]any
 }
@@ -54,6 +55,7 @@ func newServer(t *testing.T, status int, body string) (*httptest.Server, *[]reco
 			path:        r.URL.Path,
 			apiKey:      r.Header.Get("x-api-key"),
 			contentType: r.Header.Get("Content-Type"),
+			userAgent:   r.Header.Get("User-Agent"),
 			traceparent: r.Header.Get("traceparent"),
 		}
 		if err := json.Unmarshal(b, &rec.body); err != nil {
@@ -120,6 +122,9 @@ func TestNotifySendsMessages(t *testing.T) {
 			if r.contentType != "application/json" {
 				t.Errorf("Content-Type = %q, want application/json", r.contentType)
 			}
+			if r.userAgent != "notify-schedule" {
+				t.Errorf("User-Agent = %q, want notify-schedule", r.userAgent)
+			}
 			var gotMessages []string
 			for _, m := range r.body["messages"].([]any) {
 				gotMessages = append(gotMessages, m.(string))
@@ -177,6 +182,24 @@ func TestNotifyErrorResponses(t *testing.T) {
 			body:        strings.Repeat("x", 1000),
 			wantMessage: strings.Repeat("x", 200) + "…",
 		},
+		{
+			name:        "ちょうど 200 文字の本文は切り詰めない",
+			status:      http.StatusBadGateway,
+			body:        strings.Repeat("x", 200),
+			wantMessage: strings.Repeat("x", 200),
+		},
+		{
+			name:        "JSON でも error がなければ、本文をそのまま含める",
+			status:      http.StatusForbidden,
+			body:        `{"message": "Forbidden"}`,
+			wantMessage: `{"message": "Forbidden"}`,
+		},
+		{
+			name:        "3xx も失敗にする",
+			status:      http.StatusMultipleChoices,
+			body:        `{"error": "multiple choices"}`,
+			wantMessage: "multiple choices",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -191,8 +214,12 @@ func TestNotifyErrorResponses(t *testing.T) {
 			if statusErr.StatusCode != tt.status || statusErr.Message != tt.wantMessage {
 				t.Errorf("StatusError = {%d, %q}, want {%d, %q}", statusErr.StatusCode, statusErr.Message, tt.status, tt.wantMessage)
 			}
-			if !strings.Contains(err.Error(), fmt.Sprint(tt.status)) {
-				t.Errorf("エラーにステータスコードが含まれていない: %q", err)
+			wantErr := fmt.Sprintf("nandemo-oshirase が %d を返しました", tt.status)
+			if tt.wantMessage != "" {
+				wantErr += ": " + tt.wantMessage
+			}
+			if err.Error() != wantErr {
+				t.Errorf("Error() = %q, want %q", err, wantErr)
 			}
 			if strings.Contains(err.Error(), testAPIKey) {
 				t.Errorf("エラーに API キーが含まれている: %q", err)
@@ -243,6 +270,13 @@ func TestNotifyCanceledContext(t *testing.T) {
 	}
 }
 
+func TestNotifyInvalidEndpoint(t *testing.T) {
+	n := newNotifier(t, Config{Endpoint: "https://example.com/\x7f", APIKey: testAPIKey})
+	if err := n.Notify(context.Background(), messages(t, "こんにちは")); err == nil {
+		t.Error("URL として読めないエンドポイントなのに、Notify() がエラーを返さない")
+	}
+}
+
 func TestNew(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -262,8 +296,8 @@ func TestNew(t *testing.T) {
 	}
 
 	n := newNotifier(t, Config{Endpoint: "https://example.com/notify", APIKey: testAPIKey})
-	if n.client.Timeout != DefaultTimeout {
-		t.Errorf("既定のタイムアウト = %v, want %v", n.client.Timeout, DefaultTimeout)
+	if want := 30 * time.Second; n.client.Timeout != want {
+		t.Errorf("既定のタイムアウト = %v, want %v", n.client.Timeout, want)
 	}
 	for _, s := range []string{n.String(), fmt.Sprint(n), fmt.Sprintf("%v", n)} {
 		if strings.Contains(s, testAPIKey) {
@@ -365,6 +399,9 @@ func TestNotifyRecordsSpans(t *testing.T) {
 		}
 		if notifySpan.Status().Code != codes.Error {
 			t.Errorf("status = %v, want Error", notifySpan.Status())
+		}
+		if want := attribute.String("error.type", "*nandemooshirase.StatusError"); !slices.Contains(notifySpan.Attributes(), want) {
+			t.Errorf("notify の属性 = %v, want error.type を含む", notifySpan.Attributes())
 		}
 		// エラーの本文（エンドポイントの URL を含むことがある）は記録しない
 		if strings.Contains(notifySpan.Status().Description, srv.URL) || len(notifySpan.Events()) != 0 {

@@ -164,15 +164,22 @@ func TestSetupWithoutEnvSendsNothing(t *testing.T) {
 
 func TestSetupInvalidEnv(t *testing.T) {
 	tests := []struct {
-		name string
-		env  map[string]string
+		name          string
+		env           map[string]string
+		resourceAttrs string // SDK が読む環境変数 OTEL_RESOURCE_ATTRIBUTES
 	}{
 		{name: "送信先だけ", env: map[string]string{envOTLPEndpoint: "https://example.com/otlp"}},
 		{name: "認証情報だけ", env: map[string]string{envOTLPAuth: testOTLPAuth}},
 		{name: "送信先が空", env: map[string]string{envOTLPEndpoint: "", envOTLPAuth: testOTLPAuth}},
+		{
+			name:          "リソースの属性の形が違う",
+			env:           map[string]string{envOTLPEndpoint: "https://example.com/otlp", envOTLPAuth: testOTLPAuth},
+			resourceAttrs: "key-without-value",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("OTEL_RESOURCE_ATTRIBUTES", tt.resourceAttrs)
 			restoreOTelGlobals(t)
 			before, beforeLP := otel.GetTracerProvider(), otel.GetLoggerProvider()
 

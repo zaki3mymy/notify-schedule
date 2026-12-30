@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,11 +53,20 @@ func TestHideRedactsURLForms(t *testing.T) {
 }
 
 func TestRedactorReplacesLongerValuesFirst(t *testing.T) {
-	r := &redactor{}
-	r.add("{short}", "example.com")
-	r.add("{long}", "work@example.com")
-	if got := r.redact("work@example.com"); got != "{long}" {
-		t.Errorf("redact() = %q, want {long}", got)
+	// 先頭が同じ2つの値で確かめる（strings.Replacer は、同じ位置で始まる値では、先に渡したものを優先する）
+	const short, long = "work@example.com", "work@example.com.internal"
+	add := map[string]func(r *redactor){
+		"短い値を先に足す": func(r *redactor) { r.add("{short}", short); r.add("{long}", long) },
+		"長い値を先に足す": func(r *redactor) { r.add("{long}", long); r.add("{short}", short) },
+	}
+	for name, f := range add {
+		t.Run(name, func(t *testing.T) {
+			r := &redactor{}
+			f(r)
+			if got, want := r.redact(long+" "+short), "{long} {short}"; got != want {
+				t.Errorf("redact() = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -83,6 +93,7 @@ func TestRedactingExporter(t *testing.T) {
 	)
 	err := errors.New(`Post "https://` + testHost + `/dev/notify": timeout`)
 	span.RecordError(err)
+	span.AddEvent("retry " + testHost)
 	span.SetStatus(codes.Error, err.Error())
 	span.End()
 
@@ -91,6 +102,15 @@ func TestRedactingExporter(t *testing.T) {
 		t.Fatalf("span の数 = %d, want 1", len(spans))
 	}
 	got := spans[0]
+
+	// イベントは、名前を伏せたうえで、すべて渡す
+	var events []string
+	for _, ev := range got.Events {
+		events = append(events, ev.Name)
+	}
+	if want := []string{"exception", "retry {host}"}; !slices.Equal(events, want) {
+		t.Errorf("イベントの名前 = %q, want %q", events, want)
+	}
 
 	// 伏せる値が、どこにも残っていない
 	texts := []string{got.Name, got.Status.Description}

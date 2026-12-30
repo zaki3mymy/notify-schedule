@@ -86,6 +86,11 @@ func TestParseInvalid(t *testing.T) {
 			want: []string{"nandemo_oshirase.endpoint: https の URL"},
 		},
 		{
+			name: "エンドポイントにホストがない",
+			yaml: strings.Replace(validYAML, "https://example.com/notify", "https:///notify", 1),
+			want: []string{"nandemo_oshirase.endpoint: https の URL"},
+		},
+		{
 			name: "API キーが空白だけ",
 			yaml: strings.Replace(validYAML, testAPIKey, `"  "`, 1),
 			want: []string{"nandemo_oshirase.api_key: 必須です"},
@@ -181,8 +186,8 @@ func TestLoad(t *testing.T) {
 		vars map[string]string
 		want string
 	}{
-		{name: "環境変数がない", vars: map[string]string{}, want: EnvConfigPath},
-		{name: "環境変数が空", vars: map[string]string{EnvConfigPath: " "}, want: EnvConfigPath},
+		{name: "環境変数がない", vars: map[string]string{}, want: "設定ファイルのパスを指定してください"},
+		{name: "環境変数が空", vars: map[string]string{EnvConfigPath: " "}, want: "設定ファイルのパスを指定してください"},
 		{name: "ファイルがない", vars: map[string]string{EnvConfigPath: filepath.Join(dir, "missing.yaml")}, want: "読めませんでした"},
 		{name: "中身に不備がある", vars: map[string]string{EnvConfigPath: invalid}, want: "calendars: 1件以上"},
 	}

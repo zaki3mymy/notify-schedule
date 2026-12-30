@@ -200,9 +200,59 @@ func TestComposeMessagesTruncatesTooLongEvent(t *testing.T) {
 		if n := messageLength(m.Text()); n > MaxMessageLength {
 			t.Errorf("messages[%d] の長さ = %d, want <= %d", i, n, MaxMessageLength)
 		}
+		// 2通目は、見出しが長い分も含めて、上限ちょうどまで使う（切り詰めすぎない）
+		if n := messageLength(m.Text()); i == 1 && n != MaxMessageLength {
+			t.Errorf("messages[%d] の長さ = %d, want %d", i, n, MaxMessageLength)
+		}
 		if !strings.HasSuffix(m.Text(), ellipsis) {
 			t.Errorf("messages[%d] が「%s」で終わっていない", i, ellipsis)
 		}
+	}
+}
+
+func TestComposeMessagesSplitsOnlyWhenOverLimit(t *testing.T) {
+	tokyo := mustLoadLocation(t, "Asia/Tokyo")
+	date := mustDate(t, 2026, time.November, 12, tokyo)
+	start := time.Date(2026, time.November, 12, 9, 0, 0, 0, tokyo)
+
+	// 2件の予定のうち、2件目のタイトルの長さで、1通の長さを調整する
+	compose := func(titleLength int) []Message {
+		return ComposeMessages(DailySchedule{Date: date, Events: []Event{
+			{Title: strings.Repeat("あ", 2000), Start: start, End: start.Add(time.Hour)},
+			{Title: strings.Repeat("い", titleLength), Start: start.Add(time.Hour), End: start.Add(2 * time.Hour)},
+		}})
+	}
+	// タイトルが1文字のときの長さから、ちょうど上限になるタイトルの長さを求める
+	fit := MaxMessageLength - messageLength(compose(1)[0].Text()) + 1
+
+	got := compose(fit)
+	if len(got) != 1 || messageLength(got[0].Text()) != MaxMessageLength {
+		t.Errorf("ちょうど上限なのに、1通に収まっていない（%d 通、1通目の長さ %d）", len(got), messageLength(got[0].Text()))
+	}
+	if got := compose(fit + 1); len(got) != 2 {
+		t.Errorf("上限を1文字超えるのに、%d 通になった（want 2）", len(got))
+	}
+}
+
+func TestFitLine(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		max  int
+		want string
+	}{
+		{name: "上限より短い", line: "あいう", max: 5, want: "あいう"},
+		{name: "ちょうど上限", line: "あいうえお", max: 5, want: "あいうえお"},
+		{name: "上限を超えたら、「…」を含めて上限ちょうどにする", line: "あいうえおか", max: 5, want: "あいうえ…"},
+		{name: "絵文字の途中では切らない", line: "😀😀😀", max: 4, want: "😀…"},
+		{name: "入らない文字より後ろの文字は入れない", line: "あ😀いう", max: 3, want: "あ…"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := fitLine(tt.line, tt.max); got != tt.want {
+				t.Errorf("fitLine(%q, %d) = %q, want %q", tt.line, tt.max, got, tt.want)
+			}
+		})
 	}
 }
 

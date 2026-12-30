@@ -22,7 +22,8 @@ func NewDate(year int, month time.Month, day int, loc *time.Location) (Date, err
 		return Date{}, errors.New("タイムゾーンが指定されていません")
 	}
 	t := time.Date(year, month, day, 0, 0, 0, 0, loc)
-	if t.Year() != year || t.Month() != month || t.Day() != day {
+	// 年がずれるのは月か日があふれたときだけなので、月と日を比べれば足りる
+	if t.Month() != month || t.Day() != day {
 		return Date{}, fmt.Errorf("存在しない日付です: %04d-%02d-%02d", year, month, day)
 	}
 	return Date{year: year, month: month, day: day, loc: loc}, nil
