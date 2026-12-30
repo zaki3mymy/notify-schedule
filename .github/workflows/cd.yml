@@ -71,7 +71,7 @@ jobs:
           echo "::add-mask::${number}"
 
       # イメージのタグはコミットの SHA。Artifact Registry のタグは上書きできないので、
-      # 同じコミットを出し直すとき（手で動かしたときなど）は、build と push を飛ばす
+      # 同じコミットを出し直すとき（手で動かしたときなど）は、push を飛ばす
       - name: Set image name
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -86,15 +86,26 @@ jobs:
         id: image
         run: |
           if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "イメージはもうあるので、build と push を飛ばします"
+            echo "イメージはもうあるので、push を飛ばします"
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build and push image
+      # CI の image のジョブが、このコミットからビルドしたイメージを使う
+      - name: Download image
         if: steps.image.outputs.exists != 'true'
-        run: make image image-push CONTAINER=docker IMAGE="$IMAGE"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: container-image
+          path: ${{ runner.temp }}
+
+      - name: Push image
+        if: steps.image.outputs.exists != 'true'
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar.gz"
+          docker tag notify-schedule:local "$IMAGE"
+          make image-push CONTAINER=docker IMAGE="$IMAGE"
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
