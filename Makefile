@@ -26,6 +26,14 @@ test: ## テストを実行し、カバレッジを coverage.out に書く（最
 	go test -race -coverprofile=$(COVERAGE) ./...
 	@go tool cover -func=$(COVERAGE) | tail -n 1
 
+# ミューテーションテストのツール。テストの依存ではないので go.mod には入れず、ここでバージョンを固定する
+GREMLINS := github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
+
+.PHONY: mutation-test
+mutation-test: ## ミューテーションテストをする（コードをわざと壊し、テストが失敗するかを確かめる。結果は mutation.json）
+	go run $(GREMLINS) unleash --invert-loopctrl --exclude-files '^cmd/notify-schedule/main\.go$$' \
+		--output mutation.json --output-diff-statuses l .
+
 .PHONY: cover-html
 cover-html: ## カバレッジを HTML にする（coverage.html。make test のあとに実行する）
 	go tool cover -html=$(COVERAGE) -o coverage.html
