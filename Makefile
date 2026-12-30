@@ -32,7 +32,7 @@ GREMLINS := github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
 .PHONY: mutation-test
 mutation-test: ## ミューテーションテストをする（コードをわざと壊し、テストが失敗するかを確かめる。結果は mutation.json）
 	go run $(GREMLINS) unleash --invert-loopctrl --exclude-files '^cmd/notify-schedule/main\.go$$' \
-		--output mutation.json --output-diff-statuses l .
+		--output mutation.json --output-diff-statuses l --fail-on timed-out,errored .
 
 .PHONY: cover-html
 cover-html: ## カバレッジを HTML にする（coverage.html。make test のあとに実行する）

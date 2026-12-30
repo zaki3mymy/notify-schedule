@@ -39,10 +39,11 @@ func TestDailyScheduleSortedEvents(t *testing.T) {
 		{Title: "終日1", Start: at(0), End: at(24), AllDay: true, CalendarLabel: "仕事"},
 		{Title: "同じ時刻の b", Start: at(12), End: at(13), CalendarLabel: "家族"},
 		{Title: "同じ時刻の a", Start: at(12), End: at(13), CalendarLabel: "仕事"},
-		{Title: "同じ時刻の d", Start: at(12), End: at(13), CalendarLabel: "家族"},
+		{Title: "同じ時刻の 0", Start: at(12), End: at(13), CalendarLabel: "家族"},
 	}
 	// 終日はラベル順（仕事・家族）、時刻指定は開始→終了の順、同じ時刻ならラベル→タイトルの順
-	want := []string{"終日1", "終日2", "a", "b", "c", "同じ時刻の a", "同じ時刻の b", "同じ時刻の d"}
+	// （「同じ時刻の 0」は、タイトルだけで並べると先頭に来る。ラベルでも並べていることを確かめる）
+	want := []string{"終日1", "終日2", "a", "b", "c", "同じ時刻の a", "同じ時刻の 0", "同じ時刻の b"}
 
 	// 元の並びがたまたま正しい順に近いと、比べる条件が抜けていても気づけないので、
 	// 先頭をずらした並びと、その逆順のすべてで、同じ順になることを確かめる

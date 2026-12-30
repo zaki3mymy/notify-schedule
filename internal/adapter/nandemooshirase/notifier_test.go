@@ -234,6 +234,7 @@ func TestNotifyTimeout(t *testing.T) {
 		select {
 		case <-release:
 		case <-r.Context().Done():
+		case <-time.After(2 * time.Second): // Timeout が効いていないときに、長く待たずに失敗させる
 		}
 	}))
 	t.Cleanup(func() {
