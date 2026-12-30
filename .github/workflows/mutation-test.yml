@@ -1,0 +1,120 @@
+name: Mutation test
+
+# 週に一度、ミューテーションテスト（コードをわざと壊し、テストが失敗するかを確かめる）をして、結果を issue にまとめる。
+# テストが検出できなかった変更があれば、開いている issue の本文を上書きする（なければ作る）。
+# なくなったら、その issue にコメントしてクローズする
+on:
+  schedule:
+    # 毎週月曜 8:23（日本時間）。毎時 0 分は実行が混み合って遅れやすいので避ける
+    - cron: "23 23 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-test
+  cancel-in-progress: false
+
+jobs:
+  gremlins:
+    runs-on: ubuntu-latest
+    name: Mutation test
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write # 結果の issue を作る・更新する・クローズするため
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+
+      # キャッシュの保存は CI（ci.yml の check のジョブ）が行うので、ここでは読むだけにする
+      - name: Restore Nix store cache
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: nix-v2-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
+          save: false
+
+      - name: Run mutation test
+        run: nix develop -c make mutation-test
+
+      - name: Update issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('fs')
+            // このワークフローの issue だと分かる目印（画面には表示されない）
+            const marker = '<!-- mutation-test-report -->'
+            const { owner, repo } = context.repo
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
+
+            const report = JSON.parse(fs.readFileSync('mutation.json', 'utf8'))
+            // LIVED: 壊してもテストが成功した。NOT COVERED: その行を通るテストがない
+            const survivors = report.files.flatMap((f) =>
+              f.mutations
+                .filter((m) => ['LIVED', 'NOT COVERED'].includes(m.status))
+                .map((m) => ({ ...m, file: f.file_name })),
+            )
+            const summary = `検出 ${report.mutants_killed} 件、未検出 ${survivors.length} 件`
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              creator: 'github-actions[bot]',
+              per_page: 100,
+            })
+            const current = issues.find((i) => !i.pull_request && i.body?.startsWith(marker))
+
+            if (survivors.length === 0) {
+              if (current) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: current.number,
+                  body: `テストが検出できない変更がなくなったので、クローズします（${summary}）。\n\n実行: ${runUrl}`,
+                })
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number: current.number,
+                  state: 'closed',
+                  state_reason: 'completed',
+                })
+              }
+              core.info(summary)
+              return
+            }
+
+            const rows = survivors.map((m) => {
+              const link = `${context.serverUrl}/${owner}/${repo}/blob/${context.sha}/${m.file}#L${m.line}`
+              return `| [${m.file}:${m.line}](${link}) | \`${m.function}\` | ${m.type} | ${m.status} |`
+            })
+            const body = [
+              marker,
+              `コードをわざと壊しても、テストが失敗しなかった箇所です（${summary}）。`,
+              '',
+              '| 場所 | 関数 | 変更の種類 | 結果 |',
+              '|---|---|---|---|',
+              ...rows,
+              '',
+              '- `LIVED`: 壊してもテストが成功した。`NOT COVERED`: その行を通るテストがない',
+              '- 手元では `make mutation-test` で確かめられる（変更の差分も出る）',
+              '',
+              `実行: ${runUrl}`,
+            ].join('\n')
+
+            if (current) {
+              await github.rest.issues.update({ owner, repo, issue_number: current.number, body })
+            } else {
+              await github.rest.issues.create({
+                owner,
+                repo,
+                title: 'ミューテーションテストで見つかったテストの改善点',
+                body,
+              })
+            }
+            core.info(summary)

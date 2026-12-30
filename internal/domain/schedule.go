@@ -1,7 +1,9 @@
 package domain
 
 import (
+	"cmp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -59,26 +61,11 @@ func (s DailySchedule) SortedEvents() []Event {
 			return 1
 		}
 		if !aWhole {
-			if c := a.Start.Compare(b.Start); c != 0 {
-				return c
-			}
-			if c := a.End.Compare(b.End); c != 0 {
+			if c := cmp.Or(a.Start.Compare(b.Start), a.End.Compare(b.End)); c != 0 {
 				return c
 			}
 		}
-		if a.CalendarLabel != b.CalendarLabel {
-			if a.CalendarLabel < b.CalendarLabel {
-				return -1
-			}
-			return 1
-		}
-		switch {
-		case a.Title < b.Title:
-			return -1
-		case a.Title > b.Title:
-			return 1
-		}
-		return 0
+		return cmp.Or(strings.Compare(a.CalendarLabel, b.CalendarLabel), strings.Compare(a.Title, b.Title))
 	})
 	return events
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -81,6 +82,8 @@ type harness struct {
 	source     *fakeSource
 	notifier   *fakeNotifier
 	sourceErr  error
+	// notifierErr は、通知先を用意できなかったときのエラー
+	notifierErr error
 
 	sourceCreated   bool
 	notifierCreated bool
@@ -125,6 +128,9 @@ func (h *harness) run(args ...string) int {
 		newNotifier: func(cfg config.NandemoOshirase, dryRun bool) (usecase.Notifier, error) {
 			h.notifierCreated = true
 			h.gotNandemo, h.gotDryRun = cfg, dryRun
+			if h.notifierErr != nil {
+				return nil, h.notifierErr
+			}
 			return h.notifier, nil
 		},
 		hideInTelemetry: func(cfg config.Config) { h.hiddenConfig = &cfg },
@@ -160,6 +166,39 @@ func testEvents() []domain.Event {
 	loc, _ := time.LoadLocation("Asia/Tokyo")
 	start := time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)
 	return []domain.Event{{Title: "打ち合わせ", Start: start, End: start.Add(time.Hour), CalendarLabel: "仕事"}}
+}
+
+// 終了コードは、Cloud Run Jobs のリトライと監視（docs/operations.md）で使うので、値そのものを確かめる
+func TestExitCodes(t *testing.T) {
+	if exitOK != 0 || exitFailure != 1 || exitInvalid != 2 {
+		t.Errorf("終了コード = %d, %d, %d, want 0, 1, 2", exitOK, exitFailure, exitInvalid)
+	}
+}
+
+// 実行の始めのログは、Grafana のアラートルール（tf/envs/prod/main.tf の run_started_log）が探す。
+// 文言がずれると、Job が動いているのに「実行されていない」と通知される
+func TestRunLogsStartForAlertRule(t *testing.T) {
+	tf, err := os.ReadFile(filepath.Join("..", "..", "tf", "envs", "prod", "main.tf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`run_started_log\s*=\s*"([^"]+)"`).FindSubmatch(tf)
+	if m == nil {
+		t.Fatal("tf/envs/prod/main.tf に run_started_log がない")
+	}
+
+	h := newHarness(t, validConfig)
+	if code := h.run("--dry-run"); code != exitOK {
+		t.Fatalf("run() = %d, want %d", code, exitOK)
+	}
+	logs := h.logs()
+	i := slices.IndexFunc(logs, func(l map[string]any) bool { return l["message"] == string(m[1]) })
+	if i < 0 {
+		t.Fatalf("アラートルールが探すログ %q がない: %v", m[1], logs)
+	}
+	if logs[i]["dry_run"] != true {
+		t.Errorf("dry_run = %v, want true", logs[i]["dry_run"])
+	}
 }
 
 func TestRunNotifiesTomorrow(t *testing.T) {
@@ -209,6 +248,7 @@ func TestRunWithFlags(t *testing.T) {
 		{name: "--offset-days 0（今日）", args: []string{"--offset-days", "0"}, wantDate: "2026-11-12", wantCals: []string{"仕事", "家族"}},
 		{name: "--calendar を ID で", args: []string{"--calendar", "family@example.com"}, wantDate: "2026-11-13", wantCals: []string{"家族"}},
 		{name: "--calendar をラベルで、重複は1つに", args: []string{"--calendar", "仕事", "--calendar", "work@example.com"}, wantDate: "2026-11-13", wantCals: []string{"仕事"}},
+		{name: "--calendar の前後の空白は無視する", args: []string{"--calendar", " 家族 "}, wantDate: "2026-11-13", wantCals: []string{"家族"}},
 		{name: "--dry-run", args: []string{"--dry-run"}, wantDate: "2026-11-13", wantCals: []string{"仕事", "家族"}, wantDry: true},
 	}
 	for _, tt := range tests {
@@ -285,6 +325,12 @@ func TestRunInvalidDoesNotTouchExternalAPIs(t *testing.T) {
 			want:   []string{"--calendar（2 番目）: 設定ファイルにない"},
 		},
 		{
+			name:   "--calendar が空",
+			config: validConfig,
+			args:   []string{"--calendar", "仕事", "--calendar", " ", "--calendar", ""},
+			want:   []string{"--calendar（2 番目）: 空です", "--calendar（3 番目）: 空です"},
+		},
+		{
 			name:   "知らないフラグ",
 			config: validConfig,
 			args:   []string{"--unknown"},
@@ -359,6 +405,24 @@ func TestRunFailures(t *testing.T) {
 		}
 		if h.notifierCreated {
 			t.Error("取得元を用意できないのに、通知先が作られた")
+		}
+	})
+	t.Run("通知先を用意できない", func(t *testing.T) {
+		rec := recordSpans(t)
+		h := newHarness(t, validConfig)
+		h.source.events = testEvents()
+		h.notifierErr = errors.New("エンドポイントがない")
+		if code := h.run(); code != exitFailure {
+			t.Errorf("run() = %d, want %d", code, exitFailure)
+		}
+		if h.source.gotCals != nil {
+			t.Error("通知先を用意できないのに、予定を取得した")
+		}
+		if last := h.lastLog(); last["severity"] != "ERROR" || last["error"] != "エンドポイントがない" {
+			t.Errorf("最後のログ = %v", last)
+		}
+		if spans := rec.Ended(); len(spans) != 1 || spans[0].Status().Code != codes.Error {
+			t.Errorf("span = %v, want Error の1つ", spans)
 		}
 	})
 	t.Run("取得に失敗", func(t *testing.T) {

@@ -36,6 +36,7 @@ make build
 |---|---|
 | `make build` | アプリをビルドする（`bin/notify-schedule`） |
 | `make test` | テストを実行する（`-race` 付き）。カバレッジを `coverage.out` に書き、全体のカバレッジを出す |
+| `make mutation-test` | ミューテーションテストをする（後述。結果は `mutation.json`） |
 | `make cover-html` | カバレッジを HTML にする（`coverage.html`。`make test` のあとに実行する） |
 | `make fmt` | コードを整形する（ファイルを書き換える） |
 | `make lint` | 静的解析をする（`go vet`、golangci-lint。整形の崩れと依存の向きも確認する） |
@@ -59,12 +60,16 @@ make build
 PR（`develop`・`main` 向き）で [.github/workflows/ci.yml](../.github/workflows/ci.yml) が動く。`develop`・`main` への push では、CD（後述）から同じワークフローが呼ばれる。
 
 - ローカルと同じツールを使うため、flake.nix の devShell の中で make のターゲットを実行する（`nix develop -c make lint` など）。`make lint` だけだと、ランナーにあるツールが使われてしまう。
-- 実行するのは `make lint`・`make test`・`make build`、ワークフローの lint（actionlint）、`make tf-lint`・`make tf-validate`。別のジョブで、コンテナイメージのビルド（`make image`）も確かめる（push はしない）。
+- 実行するのは `make lint`・`make test`・`make build`、ワークフローの lint（actionlint）、`make tf-lint`・`make tf-validate`。別のジョブで、コンテナイメージのビルド（`make image`）も確かめる（push はしない。CD から呼ばれたときは、イメージを成果物 `container-image` に7日間残す）。
 - カバレッジは、実行結果の画面（ジョブのサマリー）に全体と関数ごとの値を出し、HTML のレポート（`coverage.html`）と `coverage.out` を成果物（`coverage-report`、30日間）に残す。
 - ファズテストは、`go test` ではシード（`f.Add` の入力）だけを実行する。入力を生成して探すときは、手元で `go test -fuzz=<名前> ./<パッケージ>` を実行する。
+- [.github/workflows/mutation-test.yml](../.github/workflows/mutation-test.yml) が、週に1回（月曜の朝）ミューテーションテストをする。コードをわざと壊し（条件を逆にするなど）、テストが失敗するかを確かめるもので、[gremlins](https://github.com/go-gremlins/gremlins) を使う（バージョンは Makefile で固定する）。
+  - テストが失敗しなかった箇所があれば、issue にまとめる。なくなったら、その issue を自動でクローズする。
+  - 手元では `make mutation-test` で確かめられる（1分ほど）。`cmd/notify-schedule/main.go`（依存を組み立てるだけ）は対象にしない。
 - キャッシュ
   - nix のストア（go・golangci-lint などのツール）：キーは flake.nix・flake.lock のハッシュ。ツールはビルドせず、cache.nixos.org からビルド済みのものを取得するが、その取得も省く。
   - Go のモジュール・ビルドのキャッシュと、golangci-lint の解析のキャッシュ：キーは go.mod・go.sum・flake.lock のハッシュ。
+  - キーが違う古いキャッシュは復元しない。使わなくなったツールやモジュールが残って大きくなり続け、復元に時間がかかるため。flake.lock や go.mod を変えた直後の CI だけ、取得とビルドをやり直すので遅くなる。
   - キャッシュを保存するのは、`develop`・`main` への push のときだけ。PR では読むだけにする。
     - GitHub Actions のキャッシュは、作ったブランチと、そのブランチに向いた PR でしか使えない。PR で作ったキャッシュはその PR でしか使えず、リポジトリのキャッシュの容量（10GB。超えると古いものから消える）を埋めるだけになるため。
     - develop のキャッシュは develop 向きの PR で、main のキャッシュは main 向きの PR（リリースの PR）で使われる。
@@ -77,8 +82,9 @@ PR（`develop`・`main` 向き）で [.github/workflows/ci.yml](../.github/workf
 `develop`・`main` への push で [.github/workflows/cd.yml](../.github/workflows/cd.yml) が動き、`develop` は dev、`main` は prod に出す。Actions の画面から手で動かすこともできる（`develop`・`main` のときだけ出す）。
 
 1. CI（`ci.yml`）を呼び、通ったら次に進む。
-2. コンテナイメージをビルドし、Artifact Registry に push する（`make image`・`make image-push`）。
-   - タグはコミットの SHA。タグは上書きできないので、同じコミットのイメージがもうあるときは、ビルドと push を飛ばす。
+2. CI がビルドしたコンテナイメージ（成果物 `container-image`）を、Artifact Registry に push する（`make image-push`）。
+   - タグはコミットの SHA。タグは上書きできないので、同じコミットのイメージがもうあるときは、push を飛ばす。
+   - 成果物は7日で消える。それより後に Deploy だけを再実行すると失敗するので、CD を最初から動かし直す。
 3. `make tf-init`・`make tf-apply` で、Terraform を apply する（承認は待たない。差分は PR の plan のコメントで確かめておく）。Cloud Run Job のイメージは、2 のコミットの SHA のタグにする。
 4. `make smoke-test` で、デプロイした Job を `--dry-run --fail-on-partial` で実行する（実際のカレンダーを読み、nandemo-oshirase には `dry_run` で送る。読めないカレンダーが1つでもあれば失敗）。失敗したら CD を失敗にする。
 

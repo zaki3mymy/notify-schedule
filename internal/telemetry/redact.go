@@ -46,7 +46,7 @@ func (r *redactor) add(placeholder string, values ...string) {
 		}
 		return strings.Compare(a, b)
 	})
-	oldnew := make([]string, 0, len(keys)*2)
+	var oldnew []string
 	for _, k := range keys {
 		oldnew = append(oldnew, k, r.pairs[k])
 	}

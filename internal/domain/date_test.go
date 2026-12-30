@@ -38,6 +38,8 @@ func TestNewDate(t *testing.T) {
 		{name: "うるう年の2月29日", year: 2028, month: time.February, day: 29, loc: tokyo},
 		{name: "うるう年でない2月29日", year: 2026, month: time.February, day: 29, loc: tokyo, wantErr: true},
 		{name: "13月", year: 2026, month: 13, day: 1, loc: tokyo, wantErr: true},
+		{name: "0月", year: 2026, month: 0, day: 1, loc: tokyo, wantErr: true},
+		{name: "ちょうど1年分あふれる日", year: 2026, month: time.November, day: 12 + 365, loc: tokyo, wantErr: true},
 		{name: "0日", year: 2026, month: time.November, day: 0, loc: tokyo, wantErr: true},
 		{name: "タイムゾーンがない", year: 2026, month: time.November, day: 12, loc: nil, wantErr: true},
 	}

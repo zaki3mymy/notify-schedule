@@ -89,16 +89,17 @@ jobs:
 
       # nix のストア（go・golangci-lint などのツール）をキャッシュする。
       # ツールが変わるのは flake.nix・flake.lock が変わったときだけなので、それをキーにする。
-      # キーが一致しないときは、前のキャッシュから戻して差分だけを取得する
+      # キーが違う古いキャッシュは復元しない。復元すると、使わなくなったストアのパスまで新しいキャッシュに入り、
+      # キャッシュが大きくなり続ける（復元に時間がかかる）。キーが変わった直後の1回だけ、ツールをダウンロードし直す
       - name: Cache Nix store
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
+          primary-key: nix-v2-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
           save: ${{ env.SAVE_CACHE }}
 
       # Go のモジュール・ビルドのキャッシュと、golangci-lint の解析のキャッシュ。
       # Go のバージョン（flake.lock）が変わるとビルドのキャッシュが使えなくなるので、キーに含める。
+      # nix のストアと同じ理由で、キーが違う古いキャッシュ（古いモジュールを含む）は復元しない。
       # 保存は最後のステップで、SAVE_CACHE のときだけ行う
       - name: Restore Go cache
         id: go-cache
@@ -108,8 +109,16 @@ jobs:
             ~/.cache/go-build
             ~/go/pkg/mod
             ~/.cache/golangci-lint
-          key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', 'flake.lock') }}
-          restore-keys: go-${{ runner.os }}-
+          key: go-v2-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', 'flake.lock') }}
+
+      # go と golangci-lint は、1日に1回、5日より長く使っていないキャッシュを消す。復元したファイルの日時は
+      # 保存したときのままなので、保存から5日たつと、復元した直後にほとんどが消え、ビルドが最初からになる。
+      # 最後に消した日時（trim.txt）を今にして、消さないようにする
+      - name: Keep restored Go cache
+        run: |
+          for dir in ~/.cache/go-build ~/.cache/golangci-lint; do
+            if [ -d "$dir" ]; then date +%s > "$dir/trim.txt"; fi
+          done
 
       # pre-commit のフックの環境（pre-commit-hooks、actions のフックなど）。フックが変わるのは
       # .pre-commit-config.yaml が変わったときだけなので、それをキーにする。保存は最後のステップで、SAVE_CACHE のときだけ行う
@@ -200,7 +209,8 @@ jobs:
           path: ~/.cache/pre-commit
           key: ${{ steps.pre-commit-cache.outputs.cache-primary-key }}
 
-  # コンテナイメージがビルドできることを確かめる（push はしない。push は CD で行う）
+  # コンテナイメージがビルドできることを確かめる（push はしない）。
+  # CD から呼ばれたときは、イメージを成果物に残し、CD の Deploy がそれを push する（もう一度ビルドしない）
   image:
     runs-on: ubuntu-latest
     name: Build container image
@@ -212,6 +222,18 @@ jobs:
 
       - name: Build image
         run: make image CONTAINER=docker
+
+      - name: Save image
+        if: github.event_name != 'pull_request'
+        run: docker save notify-schedule:local | gzip -1 > "$RUNNER_TEMP/image.tar.gz"
+
+      - name: Upload image
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-image
+          path: ${{ runner.temp }}/image.tar.gz
+          retention-days: 7
 
   # PR の向き先の環境（develop 向きは dev、main 向きは prod）で plan し、結果を PR にコメントする
   terraform-plan:
@@ -362,8 +384,7 @@ jobs:
       - name: Restore Nix store cache
         uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
+          primary-key: nix-v2-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
           save: false
 
       # PR では PR のコミット（マージ先のブランチにないコミット）を、CD から呼ばれたとき（push）は取り込んだコミットを検査する

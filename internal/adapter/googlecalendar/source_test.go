@@ -142,8 +142,8 @@ func TestFetch(t *testing.T) {
 		"work@example.com": {
 			// 1ページ目
 			{
+				{"id": "w2", "status": "cancelled"}, // キャンセルされた予定（中身がないこともある）。後ろの予定は取得する
 				timed("w1", "打ち合わせ", "2026-11-13T09:00:00+09:00", "2026-11-13T10:00:00+09:00"),
-				{"id": "w2", "status": "cancelled"}, // キャンセルされた予定（中身がないこともある）
 			},
 			// 2ページ目
 			{
@@ -345,6 +345,8 @@ func TestToEventInvalidTimes(t *testing.T) {
 		{name: "終日予定の終了日が不正", item: allDay("x", "a", "2026-11-13", "")},
 		{name: "開始時刻が不正", item: timed("x", "a", "09:00", "2026-11-13T10:00:00+09:00")},
 		{name: "終了時刻が不正", item: timed("x", "a", "2026-11-13T09:00:00+09:00", "")},
+		{name: "開始がない", item: map[string]any{"id": "x", "end": map[string]any{"date": "2026-11-14"}}},
+		{name: "終了がない", item: map[string]any{"id": "x", "start": map[string]any{"date": "2026-11-13"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
