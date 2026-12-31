@@ -32,7 +32,6 @@ const pageSize = 250
 // カレンダーが増えても一度に投げすぎないようにする。
 const maxConcurrentFetches = 5
 
-// tracerName は、このパッケージが作る span の計装の名前。
 const tracerName = "github.com/zaki3mymy/notify-schedule/internal/adapter/googlecalendar"
 
 // Source は、Google Calendar API で予定を取得する。

@@ -29,7 +29,6 @@ import (
 // DefaultTimeout は、Config.Timeout を指定しなかったときの、1回のリクエストのタイムアウト。
 const DefaultTimeout = 30 * time.Second
 
-// tracerName は、このパッケージが作る span の計装の名前。
 const tracerName = "github.com/zaki3mymy/notify-schedule/internal/adapter/nandemooshirase"
 
 // maxErrorBody は、エラーのときに読むレスポンスの本文の上限（64 KiB）。

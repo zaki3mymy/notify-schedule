@@ -167,17 +167,16 @@ func run(ctx context.Context, args []string, e env) int {
 	return exitOK
 }
 
-// instrumentationName は、run が作る span とログの計装の名前。
 const instrumentationName = "github.com/zaki3mymy/notify-schedule"
 
-// トレースで、伏せた値の代わりに入れる文字列。
+// トレースとログで、伏せた値の代わりに入れる文字列。
 const (
 	redactedCalendarID = "{calendarId}"
 	redactedNandemo    = "{nandemo-oshirase}"
 	redactedSecret     = "{redacted}"
 )
 
-// hider は、トレースに出したくない値を伏せる（telemetry.Provider。テストで差し替える）。
+// hider は、トレースとログに出したくない値を伏せる（telemetry.Provider。テストで差し替える）。
 type hider interface {
 	Hide(placeholder string, values ...string)
 }

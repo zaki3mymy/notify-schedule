@@ -21,7 +21,7 @@ resource "google_cloud_run_v2_job" "app" {
           value = "/secrets/config.yaml"
         }
 
-        # トレースを Grafana Cloud に OTLP で直接送る（Collector は挟まない）
+        # トレースとログを Grafana Cloud に OTLP で直接送る（Collector は挟まない）
         env {
           name  = "OTEL_SERVICE_NAME"
           value = "notify-schedule"

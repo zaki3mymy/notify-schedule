@@ -41,7 +41,6 @@ func messageLength(s string) int {
 	return n
 }
 
-// 表示に使う文言
 const (
 	untitled      = "(タイトルなし)"
 	allDayMark    = "[終日]"

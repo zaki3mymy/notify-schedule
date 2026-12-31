@@ -11,7 +11,6 @@ import (
 	"github.com/zaki3mymy/notify-schedule/internal/domain"
 )
 
-// options は、CLI のフラグ。
 type options struct {
 	// date は、対象日（YYYY-MM-DD）。空なら offsetDays で決める。
 	date string
