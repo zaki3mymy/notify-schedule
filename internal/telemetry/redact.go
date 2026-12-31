@@ -53,6 +53,7 @@ func (r *redactor) add(placeholder string, values ...string) {
 	r.replacer = strings.NewReplacer(oldnew...)
 }
 
+// redact は、s の中の伏せる値を置き換える。
 func (r *redactor) redact(s string) string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -110,6 +111,7 @@ func (s redactedSpan) Status() sdktrace.Status {
 	return st
 }
 
+// redactAttributes は、属性の値の文字列を置き換える。
 func (r *redactor) redactAttributes(attrs []attribute.KeyValue) []attribute.KeyValue {
 	out := make([]attribute.KeyValue, len(attrs))
 	for i, kv := range attrs {

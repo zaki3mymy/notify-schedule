@@ -196,6 +196,7 @@ func hideConfigInTelemetry(h hider, cfg config.Config) {
 	h.Hide(redactedSecret, cfg.NandemoOshirase.APIKey.Value())
 }
 
+// recordError は、span を失敗にし、エラーを記録する。
 func recordError(span trace.Span, err error) {
 	span.RecordError(err)
 	span.SetStatus(codes.Error, err.Error())
@@ -234,6 +235,7 @@ func newGoogleCalendarSource(ctx context.Context) (usecase.ScheduleSource, error
 	return googlecalendar.New(ctx)
 }
 
+// newNandemoOshiraseNotifier は、nandemo-oshirase の Notifier を作る。
 func newNandemoOshiraseNotifier(cfg config.NandemoOshirase, dryRun bool) (usecase.Notifier, error) {
 	return nandemooshirase.New(nandemooshirase.Config{
 		Endpoint: cfg.Endpoint,
@@ -251,6 +253,7 @@ func newLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewMultiHandler(newCloudLoggingHandler(w), otelslog.NewHandler(instrumentationName)))
 }
 
+// newCloudLoggingHandler は、Cloud Logging で読める JSON のログを w に出すハンドラーを作る。
 func newCloudLoggingHandler(w io.Writer) slog.Handler {
 	return slog.NewJSONHandler(w, &slog.HandlerOptions{
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
@@ -268,6 +271,7 @@ func newCloudLoggingHandler(w io.Writer) slog.Handler {
 	})
 }
 
+// severity は、slog のレベルを Cloud Logging の severity にする。
 func severity(l slog.Level) string {
 	switch {
 	case l >= slog.LevelError:

@@ -166,6 +166,7 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("nandemo-oshirase が %d を返しました: %s", e.StatusCode, e.Message)
 }
 
+// errorMessage は、エラーのレスポンスの本文から、エラーの内容を取り出す。
 func errorMessage(body io.Reader) string {
 	b, err := io.ReadAll(io.LimitReader(body, maxErrorBody))
 	if err != nil {
