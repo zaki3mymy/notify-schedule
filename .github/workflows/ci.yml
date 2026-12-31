@@ -230,12 +230,15 @@ jobs:
           fi
           make image CONTAINER=docker IMAGE_ARGS="$args"
 
+      # 次のビルドを速くするためだけの処理なので、失敗してもデプロイを止めない
       - name: Export image build cache
+        id: export-image-cache
         if: env.SAVE_CACHE == 'true' && steps.image-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: docker build -f Containerfile --target go-build-cache-export --output "type=local,dest=$HOME/.cache/image-go-build" .
 
       - name: Save image build cache
-        if: env.SAVE_CACHE == 'true' && steps.image-cache.outputs.cache-hit != 'true'
+        if: steps.export-image-cache.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/image-go-build
