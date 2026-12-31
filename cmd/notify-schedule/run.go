@@ -167,17 +167,16 @@ func run(ctx context.Context, args []string, e env) int {
 	return exitOK
 }
 
-// instrumentationName は、run が作る span とログの計装の名前。
 const instrumentationName = "github.com/zaki3mymy/notify-schedule"
 
-// トレースで、伏せた値の代わりに入れる文字列。
+// トレースとログで、伏せた値の代わりに入れる文字列。
 const (
 	redactedCalendarID = "{calendarId}"
 	redactedNandemo    = "{nandemo-oshirase}"
 	redactedSecret     = "{redacted}"
 )
 
-// hider は、トレースに出したくない値を伏せる（telemetry.Provider。テストで差し替える）。
+// hider は、トレースとログに出したくない値を伏せる（telemetry.Provider。テストで差し替える）。
 type hider interface {
 	Hide(placeholder string, values ...string)
 }
@@ -197,7 +196,6 @@ func hideConfigInTelemetry(h hider, cfg config.Config) {
 	h.Hide(redactedSecret, cfg.NandemoOshirase.APIKey.Value())
 }
 
-// recordError は、span を失敗にし、エラーを記録する。
 func recordError(span trace.Span, err error) {
 	span.RecordError(err)
 	span.SetStatus(codes.Error, err.Error())
@@ -236,7 +234,6 @@ func newGoogleCalendarSource(ctx context.Context) (usecase.ScheduleSource, error
 	return googlecalendar.New(ctx)
 }
 
-// newNandemoOshiraseNotifier は、nandemo-oshirase の Notifier を作る。
 func newNandemoOshiraseNotifier(cfg config.NandemoOshirase, dryRun bool) (usecase.Notifier, error) {
 	return nandemooshirase.New(nandemooshirase.Config{
 		Endpoint: cfg.Endpoint,
@@ -254,7 +251,6 @@ func newLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewMultiHandler(newCloudLoggingHandler(w), otelslog.NewHandler(instrumentationName)))
 }
 
-// newCloudLoggingHandler は、Cloud Logging で読める JSON のログを w に出すハンドラーを作る。
 func newCloudLoggingHandler(w io.Writer) slog.Handler {
 	return slog.NewJSONHandler(w, &slog.HandlerOptions{
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
@@ -272,7 +268,6 @@ func newCloudLoggingHandler(w io.Writer) slog.Handler {
 	})
 }
 
-// severity は、slog のレベルを Cloud Logging の severity にする。
 func severity(l slog.Level) string {
 	switch {
 	case l >= slog.LevelError:

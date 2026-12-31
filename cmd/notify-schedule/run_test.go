@@ -152,7 +152,6 @@ func (h *harness) logs() []map[string]any {
 	return logs
 }
 
-// lastLog は、最後のログを返す。
 func (h *harness) lastLog() map[string]any {
 	h.t.Helper()
 	logs := h.logs()
@@ -578,7 +577,6 @@ func TestRunHelp(t *testing.T) {
 	}
 }
 
-// spanAttrs は、span の属性を map にする。
 func spanAttrs(s sdktrace.ReadOnlySpan) map[attribute.Key]attribute.Value {
 	m := map[attribute.Key]attribute.Value{}
 	for _, kv := range s.Attributes() {

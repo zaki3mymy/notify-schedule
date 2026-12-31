@@ -25,7 +25,6 @@ import (
 	"github.com/zaki3mymy/notify-schedule/internal/usecase"
 )
 
-// Notifier が usecase.Notifier を満たすこと
 var _ usecase.Notifier = (*Notifier)(nil)
 
 const testAPIKey = "dummy-api-key-for-test" //nolint:gosec // テスト用のダミーの値（本物の認証情報ではない）

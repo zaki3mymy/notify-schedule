@@ -1,4 +1,4 @@
-# ビルドの成果物と、make で入れたツール
+# ビルドの成果物
 /bin/
 
 # 本物の設定ファイル（API キーやカレンダーの ID を含む）。例は config.example.yaml
@@ -14,7 +14,6 @@
 *.tfstate.*
 *.tfplan
 
-# テスト
 *.test
 *.out
 coverage.*
@@ -23,7 +22,6 @@ coverage.*
 # direnv（nix develop のキャッシュ）
 .direnv/
 
-# IDE・OS
 .idea/
 .vscode/
 .DS_Store

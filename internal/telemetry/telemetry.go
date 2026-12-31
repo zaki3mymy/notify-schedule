@@ -96,12 +96,10 @@ func Setup(ctx context.Context, serviceName string, lookupEnv LookupEnv) (*Provi
 	}
 
 	p.tp = sdktrace.NewTracerProvider(
-		// 送る直前に、伏せる値を置き換える（redact.go）
 		sdktrace.WithBatcher(&redactingExporter{next: spanExporter, r: p.r}),
 		sdktrace.WithResource(res),
 	)
 	p.lp = sdklog.NewLoggerProvider(
-		// 送る直前に、伏せる値を置き換える（redact.go）
 		sdklog.WithProcessor(&redactingProcessor{next: sdklog.NewBatchProcessor(logExporter), r: p.r}),
 		sdklog.WithResource(res),
 	)

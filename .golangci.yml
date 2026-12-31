@@ -13,7 +13,7 @@ linters:
     - usestdlibvars
 
   settings:
-    # 依存の向きを機械的に守る（README の「ディレクトリ構成と依存の向き」を参照）
+    # 依存の向きを機械的に守る（docs/architecture.md を参照）
     #   cmd → adapter / config → usecase → domain、cmd → telemetry
     depguard:
       rules:
@@ -41,7 +41,7 @@ linters:
               desc: adapter は config に依存しない（値は cmd からコンストラクタで渡す）
             - pkg: github.com/zaki3mymy/notify-schedule/internal/adapter
               desc: adapter どうしは依存しない
-        # telemetry（トレースの仕組み）は、アプリの中身に依存しない（何を伏せるかは cmd が決める）
+        # telemetry（トレースとログの仕組み）は、アプリの中身に依存しない（何を伏せるかは cmd が決める）
         telemetry:
           files:
             - "**/internal/telemetry/**"

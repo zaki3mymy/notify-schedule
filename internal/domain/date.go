@@ -29,7 +29,6 @@ func NewDate(year int, month time.Month, day int, loc *time.Location) (Date, err
 	return Date{year: year, month: month, day: day, loc: loc}, nil
 }
 
-// dateLayout は、日付の文字列の形（YYYY-MM-DD）。
 const dateLayout = "2006-01-02"
 
 // ParseDate は、YYYY-MM-DD の形の文字列とタイムゾーンから Date を作る。

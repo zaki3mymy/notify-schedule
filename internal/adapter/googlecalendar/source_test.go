@@ -21,7 +21,6 @@ import (
 	"github.com/zaki3mymy/notify-schedule/internal/usecase"
 )
 
-// Source が usecase.ScheduleSource を満たすこと
 var _ usecase.ScheduleSource = (*Source)(nil)
 
 // fakeCalendar は、Calendar API の events.list を真似る偽サーバー。

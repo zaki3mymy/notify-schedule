@@ -36,7 +36,6 @@ func emitLog(body string, attrs ...attribute.KeyValue) {
 	otel.GetLoggerProvider().Logger("test").Emit(context.Background(), r)
 }
 
-// requestByPath は、パスが path のリクエストを返す。
 func requestByPath(t *testing.T, reqs []otlpRequest, path string) otlpRequest {
 	t.Helper()
 	var found []otlpRequest
@@ -51,7 +50,6 @@ func requestByPath(t *testing.T, reqs []otlpRequest, path string) otlpRequest {
 	return found[0]
 }
 
-// envMap は、map から読む LookupEnv。
 func envMap(m map[string]string) func(string) (string, bool) {
 	return func(key string) (string, bool) {
 		v, ok := m[key]

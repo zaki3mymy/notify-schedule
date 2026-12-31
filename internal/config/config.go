@@ -101,7 +101,6 @@ func Parse(data []byte) (Config, error) {
 
 	var cfg Config
 
-	// timezone
 	tz := strings.TrimSpace(f.Timezone)
 	if tz == "" {
 		tz = DefaultTimezone
@@ -112,7 +111,6 @@ func Parse(data []byte) (Config, error) {
 	}
 	cfg.Location = loc
 
-	// nandemo_oshirase
 	endpoint := strings.TrimSpace(f.NandemoOshirase.Endpoint)
 	if endpoint == "" {
 		addErr("nandemo_oshirase.endpoint", "必須です")
@@ -128,7 +126,6 @@ func Parse(data []byte) (Config, error) {
 	}
 	cfg.NandemoOshirase.APIKey = Secret(apiKey)
 
-	// calendars
 	if len(f.Calendars) == 0 {
 		addErr("calendars", "1件以上指定してください")
 	}
