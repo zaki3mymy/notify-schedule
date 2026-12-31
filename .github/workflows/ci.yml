@@ -19,7 +19,7 @@ env:
   # キャッシュは develop・main への push で CD から呼ばれたとき（と、手で CD を動かしたとき）だけ保存する。
   # PR で作ったキャッシュはその PR でしか使えず、リポジトリのキャッシュの容量（10GB）を埋めるだけなので、
   # PR では develop・main のキャッシュを読むだけにする
-  SAVE_CACHE: ${{ github.event_name != 'pull_request' }}
+  SAVE_CACHE: true # 計測のための一時的な変更
 
 jobs:
   # PR で、CI の対象のファイルが変わったかを判定する。変わっていなければ、ほかのジョブはスキップする。
