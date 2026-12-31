@@ -67,9 +67,10 @@ PR（`develop`・`main` 向き）で [.github/workflows/ci.yml](../.github/workf
   - テストが失敗しなかった箇所があれば、issue にまとめる。なくなったら、その issue を自動でクローズする。
   - 手元では `make mutation-test` で確かめられる（1分ほど）。`cmd/notify-schedule/main.go`（依存を組み立てるだけ）は対象にしない。
 - キャッシュ
-  - nix のストア（go・golangci-lint などのツール）：キーは flake.nix・flake.lock のハッシュ。ツールはビルドせず、cache.nixos.org からビルド済みのものを取得するが、その取得も省く。
+  - nix で入れるツールはキャッシュせず、cache.nixos.org からビルド済みのものを毎回ダウンロードする。GitHub Actions のキャッシュから復元するより速いため。バージョンは flake.lock で決まるので、毎回ダウンロードしても変わらない。
   - Go のモジュール・ビルドのキャッシュと、golangci-lint の解析のキャッシュ：キーは go.mod・go.sum・flake.lock のハッシュ。
-  - キーが違う古いキャッシュは復元しない。使わなくなったツールやモジュールが残って大きくなり続け、復元に時間がかかるため。flake.lock や go.mod を変えた直後の CI だけ、取得とビルドをやり直すので遅くなる。
+  - コンテナイメージの中でビルドする Go のキャッシュ：キーは Containerfile・go.mod・go.sum のハッシュ。`docker build` に `--build-context` で渡す（Containerfile の `go-build-cache`）。
+  - キーが違う古いキャッシュは復元しない。使わなくなったモジュールが残って大きくなり続け、復元に時間がかかるため。flake.lock・go.mod・Containerfile を変えた直後の CI だけ、取得とビルドをやり直すので遅くなる。
   - キャッシュを保存するのは、`develop`・`main` への push のときだけ。PR では読むだけにする。
     - GitHub Actions のキャッシュは、作ったブランチと、そのブランチに向いた PR でしか使えない。PR で作ったキャッシュはその PR でしか使えず、リポジトリのキャッシュの容量（10GB。超えると古いものから消える）を埋めるだけになるため。
     - develop のキャッシュは develop 向きの PR で、main のキャッシュは main 向きの PR（リリースの PR）で使われる。

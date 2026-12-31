@@ -83,23 +83,15 @@ jobs:
         with:
           fetch-depth: 2
 
-      # flakes は既定で有効。github: の入力の取得には github.token を使う
+      # flakes は既定で有効。github: の入力の取得には github.token を使う。
+      # ツールは、flake.lock に固定したものを cache.nixos.org から毎回ダウンロードする（actions/cache から復元するより速い）
       - name: Install Nix
         uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
 
-      # nix のストア（go・golangci-lint などのツール）をキャッシュする。
-      # ツールが変わるのは flake.nix・flake.lock が変わったときだけなので、それをキーにする。
-      # キーが違う古いキャッシュは復元しない。復元すると、使わなくなったストアのパスまで新しいキャッシュに入り、
-      # キャッシュが大きくなり続ける（復元に時間がかかる）。キーが変わった直後の1回だけ、ツールをダウンロードし直す
-      - name: Cache Nix store
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-v2-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: ${{ env.SAVE_CACHE }}
-
       # Go のモジュール・ビルドのキャッシュと、golangci-lint の解析のキャッシュ。
       # Go のバージョン（flake.lock）が変わるとビルドのキャッシュが使えなくなるので、キーに含める。
-      # nix のストアと同じ理由で、キーが違う古いキャッシュ（古いモジュールを含む）は復元しない。
+      # キーが違う古いキャッシュは復元しない。復元すると、使わなくなったモジュールまで新しいキャッシュに入り、
+      # キャッシュが大きくなり続ける（復元に時間がかかる）。
       # 保存は最後のステップで、SAVE_CACHE のときだけ行う
       - name: Restore Go cache
         id: go-cache
@@ -220,8 +212,37 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # イメージの中の Go（Containerfile のベースイメージ）のビルドのキャッシュ。check のジョブの Go とは
+      # バージョンが違うことがあるので、分けて持つ。古いキャッシュを復元しない理由は check のジョブと同じ
+      - name: Restore image build cache
+        id: image-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/image-go-build
+          key: image-go-${{ runner.os }}-${{ hashFiles('Containerfile', 'go.mod', 'go.sum') }}
+
       - name: Build image
-        run: make image CONTAINER=docker
+        run: |
+          dir=~/.cache/image-go-build
+          args=
+          if [ -d "$dir" ]; then
+            args="--build-context go-build-cache=$dir"
+          fi
+          make image CONTAINER=docker IMAGE_ARGS="$args"
+
+      # 次のビルドを速くするためだけの処理なので、失敗してもデプロイを止めない
+      - name: Export image build cache
+        id: export-image-cache
+        if: env.SAVE_CACHE == 'true' && steps.image-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: docker build -f Containerfile --target go-build-cache-export --output "type=local,dest=$HOME/.cache/image-go-build" .
+
+      - name: Save image build cache
+        if: steps.export-image-cache.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/image-go-build
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
 
       - name: Save image
         if: github.event_name != 'pull_request'
@@ -380,13 +401,6 @@ jobs:
         uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
 
       # 手元と同じバージョンの gitleaks を使うため、flake.nix の devShell の中で実行する。
-      # キャッシュの保存は check のジョブが行うので、ここでは読むだけにする
-      - name: Restore Nix store cache
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-v2-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock') }}
-          save: false
-
       # PR では PR のコミット（マージ先のブランチにないコミット）を、CD から呼ばれたとき（push）は取り込んだコミットを検査する
       - name: Run gitleaks
         run: nix develop -c gitleaks git --redact --no-banner --verbose --log-opts="HEAD^1..HEAD"

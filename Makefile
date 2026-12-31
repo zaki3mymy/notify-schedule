@@ -48,8 +48,8 @@ lint: ## 静的解析をする（go vet・整形の崩れ・依存の向きも�
 	golangci-lint run
 
 .PHONY: image
-image: ## コンテナイメージをビルドする（IMAGE で名前を変えられる）
-	$(CONTAINER) build -f Containerfile -t $(IMAGE) .
+image: ## コンテナイメージをビルドする（IMAGE で名前を変えられる。IMAGE_ARGS でオプションを足せる）
+	$(CONTAINER) build -f Containerfile -t $(IMAGE) $(IMAGE_ARGS) .
 
 .PHONY: image-push
 image-push: ## コンテナイメージを push する（IMAGE に push 先を含めた名前を指定する。先に make image）
